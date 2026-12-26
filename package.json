@@ -1,0 +1,14 @@
+{
+  "name": "fc-mobile-team-ovr-engine",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "description": "Dependency-free Team OVR calculation engine for FC Mobile squads.",
+  "type": "module",
+  "exports": "./src/teamOvr.js",
+  "files": ["src", "examples"],
+  "scripts": { "test": "node --test test/*.test.mjs", "example": "node examples/basic.mjs" },
+  "engines": { "node": ">=18" },
+  "author": "TanzimFC (https://fcmobiletools.online)",
+  "homepage": "https://fcmobiletools.online",
+  "license": "MIT"
+}
