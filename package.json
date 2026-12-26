@@ -5,10 +5,24 @@
   "description": "Dependency-free Team OVR calculation engine for FC Mobile squads.",
   "type": "module",
   "exports": "./src/teamOvr.js",
-  "files": ["src", "examples"],
-  "scripts": { "test": "node --test test/*.test.mjs", "example": "node examples/basic.mjs" },
-  "engines": { "node": ">=18" },
+  "files": [
+    "src",
+    "examples",
+    "LICENSE"
+  ],
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "test": "node --test test/*.test.mjs",
+    "example": "node examples/basic.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
   "author": "TanzimFC (https://fcmobiletools.online)",
   "homepage": "https://fcmobiletools.online",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "astro": "7.5.1"
+  }
 }
