@@ -122,6 +122,7 @@ check(() => {
 });
 
 // Property test: every route reaches the target, and no cheaper (base, rank) pair exists.
+// Random ranks cover the full supported range, including rank 6.
 let seed = 20260929;
 const rand = (max) => { seed = (seed * 1664525 + 1013904223) % 4294967296; return Math.floor((seed / 4294967296) * max); };
 const apply = (players, route) => players.map((player) => ({
@@ -134,7 +135,7 @@ const bruteMin = (players, badgeBonus, target) => {
   const totalBase = players.reduce((s, p) => s + p.baseOVR, 0);
   const totalRank = players.reduce((s, p) => s + p.rank, 0);
   const baseCap = players.reduce((s, p) => s + 130 - p.baseOVR, 0);
-  const rankCap = players.reduce((s, p) => s + 5 - p.rank, 0);
+  const rankCap = players.reduce((s, p) => s + 6 - p.rank, 0);
   let best = Infinity;
   for (let db = 0; db <= baseCap; db += 1) for (let dr = 0; dr <= rankCap; dr += 1) {
     if (Math.ceil((totalBase + db) / n) + Math.ceil((totalRank + dr) / n) + badgeBonus >= target) best = Math.min(best, db + dr);
@@ -144,7 +145,7 @@ const bruteMin = (players, badgeBonus, target) => {
 check(() => {
   for (let run = 0; run < 150; run += 1) {
     const n = 11 + rand(8);
-    const list = Array.from({ length: n }, () => ({ baseOVR: 100 + rand(31), rank: rand(6) }));
+    const list = Array.from({ length: n }, () => ({ baseOVR: 100 + rand(31), rank: rand(7) }));
     const badges = [rand(2) === 1, rand(2) === 1, rand(2) === 1];
     const summary = summarizeSquad({ starters: list.slice(0, 11), bench: [...list.slice(11), ...empty(18 - n)], badges });
     const target = summary.teamOVR + 1 + rand(6);

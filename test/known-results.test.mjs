@@ -6,7 +6,7 @@ import { summarizeSquad, calculateTeamOVR, serializeSquad, deserializeSquad, pla
 
 const xi = (baseOVR, rank = 0) => Array.from({ length: 11 }, () => ({ baseOVR, rank }));
 
-test('engine is byte-identical to commit 99051b8', () => {
+test('engine source checksum matches the release baseline', () => {
   assert.equal(createHash('sha256').update(readFileSync(new URL('../src/teamOvr.js', import.meta.url))).digest('hex'), 'd9ccca6621ead8c0afb300c9c23a296118853548480dc6c6d875b96fc5996e0b');
 });
 test('base and rank averages round up separately', () => {
@@ -26,6 +26,21 @@ test('ceiling values', () => {
 test('cheapest route to +1 is one point', () => {
   const s = summarizeSquad({ starters: xi(117) });
   assert.equal(planUpgrade({ ...s, target: 118 }).routes[0].total, 1);
+});
+test('planner can use rank 6 as the final rank upgrade', () => {
+  const summary = summarizeSquad({ starters: xi(117, 5) });
+  const result = planUpgrade({ ...summary, target: 123 });
+  const rankRoute = result.routes.find((route) => route.kind === 'rank');
+  assert.equal(result.status, 'ok');
+  assert.equal(rankRoute.rankSteps, 1);
+  assert.equal(rankRoute.rankChanges.reduce((sum, change) => sum + change.to - change.from, 0), 1);
+  assert.ok(rankRoute.rankChanges.every((change) => change.to <= 6));
+});
+test('a player already at rank 6 cannot be ranked up further', () => {
+  const summary = summarizeSquad({ starters: xi(117, 6) });
+  const result = planUpgrade({ ...summary, target: 124 });
+  assert.equal(result.status, 'ok');
+  assert.equal(result.routes.some((route) => route.kind === 'rank'), false);
 });
 test('share string round trip', () => {
   const squad = { formation: '442', starters: xi(115, 2), bench: [], badges: [true] };
