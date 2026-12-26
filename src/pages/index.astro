@@ -1,6 +1,5 @@
 ---
 const live = 'https://fcmobiletools.online/team-ovr';
-const patreon = 'https://www.patreon.com/tanzimfc';
 ---
 <!doctype html>
 <html lang="en">
@@ -8,64 +7,183 @@ const patreon = 'https://www.patreon.com/tanzimfc';
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FC Mobile Team OVR Calculator (open-source basic version)</title>
-<meta name="description" content="Basic open-source FC Mobile Team OVR calculator.">
+<meta name="description" content="Pick a formation, enter your ratings and ranks, and see your FC Mobile Team OVR.">
 <link rel="canonical" href={live}>
 </head>
 <body>
 <main>
 <h1>FC Mobile Team OVR Calculator</h1>
-<p>Type one rating per player. Add /rank, for example 117/2.</p>
-<output id="ovr">--</output>
-<p id="note" aria-live="polite"></p>
-<label>Starting XI<textarea id="xi" rows="3">117/2 118 116/1 117 119/3 118/2 117 116 120/1 118 117</textarea></label>
-<label>Bench (up to 7)<textarea id="bench" rows="2"></textarea></label>
-<label>Team OVR badges<select id="badges"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
-<label>Target OVR<input id="target" type="number" min="40" max="139"></label>
-<ul id="plan"></ul>
-<aside><a href={live}>Get the full calculator with the player database on FC Mobile Tools</a></aside>
-<footer>Powered by <a href="https://fcmobiletools.online">FC Mobile Tools</a>. <a href={patreon}>Support on Patreon</a>.<br>Fan-made. Not affiliated with or endorsed by EA.</footer>
+<div class="score"><output id="ovr">--</output><p id="note" aria-live="polite"></p></div>
+<div class="bar">
+  <label>Formation <select id="formation"></select></label>
+  <label>Set all starters <input id="all" type="number" inputmode="numeric" placeholder="117"></label>
+  <button id="example">Try an example</button>
+  <button id="clear">Clear squad</button>
+</div>
+<div id="pitch"></div>
+<h2>Bench</h2>
+<div id="bench"></div>
+<h2>Team OVR badges</h2>
+<div class="bar" id="badges">
+  <label><input type="checkbox"> Badge 1</label>
+  <label><input type="checkbox"> Badge 2</label>
+  <label><input type="checkbox"> Badge 3</label>
+</div>
+<h2>Plan an upgrade</h2>
+<div class="bar"><label>Target OVR <input id="target" type="number" inputmode="numeric" min="40" max="139"></label></div>
+<div id="plan"></div>
+<details>
+  <summary>Paste ratings instead</summary>
+  <textarea id="paste" rows="3" aria-label="Ratings" placeholder="117/2 118 116/1 (starters first, then bench)"></textarea>
+  <button id="fill">Fill squad</button>
+  <p id="bad"></p>
+</details>
+<aside><a href={live}>Want to pick players by name? Use the full calculator on FC Mobile Tools</a></aside>
+<footer>Powered by <a href="https://fcmobiletools.online">FC Mobile Tools</a>. <a href="https://www.patreon.com/tanzimfc">Support on Patreon</a>.<br>Fan-made. Not affiliated with or endorsed by EA.</footer>
 </main>
 <script>
-import { summarizeSquad, planUpgrade, parseQuickFill } from '../teamOvr.js';
+import { summarizeSquad, planUpgrade, parseQuickFill, getFormation, FORMATIONS, isValidBaseOVR } from '../teamOvr.js';
 const $ = (id) => document.getElementById(id);
-function draw() {
-  const xi = parseQuickFill($('xi').value);
-  const bench = parseQuickFill($('bench').value);
-  const s = summarizeSquad({
-    starters: xi.entries.slice(0, 11),
-    bench: bench.entries.slice(0, 7),
-    badges: Array(Number($('badges').value)).fill(true),
+const KEY = 'tovr-squad';
+const boxes = [...$('badges').querySelectorAll('input')];
+let squad = Array.from({ length: 18 }, () => ({ o: '', r: 0 }));
+let names = [];
+
+for (const f of FORMATIONS) $('formation').add(new Option(f.label, f.id));
+
+const cards = squad.map((_, i) => {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.innerHTML = '<b></b><input type="number" inputmode="numeric" min="40" max="130" placeholder="OVR"><select></select>';
+  const [name, input, rank] = el.children;
+  for (let r = 0; r <= 6; r++) rank.add(new Option(`R${r}`, r));
+  input.addEventListener('input', () => {
+    squad[i].o = input.value;
+    draw();
+    if (input.value.length === 3 && isValidBaseOVR(Number(input.value))) cards[i + 1]?.input.focus();
   });
-  const bad = [...xi.invalid, ...bench.invalid];
-  const extra = xi.entries.length > 11 || bench.entries.length > 7;
-  $('ovr').textContent = s.teamOVR ?? '--';
-  $('note').textContent = `${s.startersFilled}/11 starters, ${s.benchFilled}/7 bench${s.exact ? '' : ' (estimate)'}`
-    + (bad.length ? `. Not counted: ${bad.join(' ')}` : '')
-    + (extra ? '. Extra players are not counted.' : '');
-  const target = Number($('target').value);
-  let lines = [];
-  if (target) {
-    if (!s.exact) lines = ['Fill all 11 starters to plan an upgrade.'];
-    else {
-      const p = planUpgrade({ players: s.players, badgeBonus: s.badgeBonus, target });
-      if (p.status === 'reached') lines = ['You already have that OVR.'];
-      else if (p.status !== 'ok') lines = ['That target is out of reach with this squad.'];
-      else lines = p.routes.map((r) => `${r.baseSteps} Base OVR points + ${r.rankSteps} rank steps`);
-    }
-  }
-  $('plan').replaceChildren(...lines.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+  rank.addEventListener('change', () => { squad[i].r = Number(rank.value); draw(); });
+  $(i < 11 ? 'pitch' : 'bench').append(el);
+  return { el, name, input, rank };
+});
+
+function layout() {
+  const { slots } = getFormation($('formation').value);
+  const seen = {};
+  names = slots.map(({ pos }) => {
+    seen[pos] = (seen[pos] || 0) + 1;
+    return slots.filter((s) => s.pos === pos).length > 1 ? `${pos} ${seen[pos]}` : pos;
+  });
+  for (let n = 1; n <= 7; n++) names.push(`Sub ${n}`);
+  slots.forEach((s, i) => { cards[i].el.style.left = `${s.x}%`; cards[i].el.style.top = `${s.y}%`; });
+  cards.forEach((c, i) => {
+    c.name.textContent = names[i];
+    c.input.setAttribute('aria-label', `${names[i]} rating`);
+    c.rank.setAttribute('aria-label', `${names[i]} rank`);
+  });
 }
-document.addEventListener('input', draw);
-draw();
+
+function sync() {
+  cards.forEach((c, i) => { c.input.value = squad[i].o; c.rank.value = squad[i].r; });
+  draw();
+}
+
+function draw() {
+  const players = squad.map((p) => ({ baseOVR: Number(p.o), rank: p.r }));
+  cards.forEach((c, i) => c.el.classList.toggle('wrong', squad[i].o !== '' && !isValidBaseOVR(players[i].baseOVR)));
+  const s = summarizeSquad({
+    starters: players.slice(0, 11),
+    bench: players.slice(11),
+    badges: boxes.filter((b) => b.checked),
+  });
+  $('ovr').textContent = s.teamOVR ?? '--';
+  $('note').textContent = s.exact
+    ? `Team OVR with ${s.benchFilled} on the bench`
+    : `${s.startersFilled} of 11 starters filled${s.count ? ' (estimate)' : ''}`;
+  plan(s);
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ squad, f: $('formation').value, b: boxes.map((b) => b.checked) }));
+  } catch {}
+}
+
+function plan(s) {
+  const out = $('plan');
+  const target = Number($('target').value);
+  const say = (text, tag = 'p') => out.append(Object.assign(document.createElement(tag), { textContent: text }));
+  out.replaceChildren();
+  if (!target) return;
+  if (!s.exact) return say('Fill all 11 starters first.');
+  const p = planUpgrade({ players: s.players, badgeBonus: s.badgeBonus, target });
+  if (p.status === 'reached') return say('You already have that OVR.');
+  if (p.status !== 'ok') return say('This squad cannot reach that target.');
+  const who = (key) => {
+    const [group, i] = key.split(':');
+    return names[Number(i) + (group === 'bench' ? 11 : 0)];
+  };
+  for (const route of p.routes) {
+    const parts = [route.baseSteps && `${route.baseSteps} OVR points`, route.rankSteps && `${route.rankSteps} rank steps`];
+    say(parts.filter(Boolean).join(' and '), 'h3');
+    for (const c of route.baseChanges) say(`${who(c.key)}: OVR ${c.from} to ${c.to}`);
+    for (const c of route.rankChanges) say(`${who(c.key)}: rank ${c.from} to ${c.to}`);
+  }
+}
+
+function fill(text) {
+  const { entries, invalid } = parseQuickFill(text);
+  squad = squad.map((_, i) => ({ o: entries[i] ? String(entries[i].baseOVR) : '', r: entries[i]?.rank ?? 0 }));
+  $('bad').textContent = invalid.length ? `Not counted: ${invalid.join(' ')}` : '';
+  sync();
+}
+
+$('formation').addEventListener('change', () => { layout(); draw(); });
+$('all').addEventListener('input', () => {
+  if (!isValidBaseOVR(Number($('all').value))) return;
+  for (let i = 0; i < 11; i++) squad[i].o = $('all').value;
+  sync();
+});
+$('target').addEventListener('input', draw);
+$('badges').addEventListener('change', draw);
+$('fill').addEventListener('click', () => fill($('paste').value));
+$('example').addEventListener('click', () => fill('117/2 118 116/1 117 119/3 118/2 117 116 120/1 118 117'));
+$('clear').addEventListener('click', () => { $('all').value = ''; fill(''); });
+
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved?.squad?.length === 18) {
+    squad = saved.squad;
+    $('formation').value = saved.f;
+    boxes.forEach((b, i) => { b.checked = !!saved.b[i]; });
+  }
+} catch {}
+layout();
+sync();
 </script>
 <style is:global>
 :root{color-scheme:dark}
-body{margin:0;background:#04101a;color:#fff;font:16px/1.5 system-ui,sans-serif}
-main{max-width:560px;margin:auto;padding:24px 16px}
-h1{font-size:26px;line-height:1.2}
-output{display:block;font-size:96px;font-weight:800;line-height:1;color:#7ed8ff}
-label{display:block;margin-top:14px;font-weight:600}
-textarea,select,input{box-sizing:border-box;display:block;width:100%;margin-top:4px;padding:10px;font:inherit;color:#fff;background:#081a28;border:1px solid #4cc9ff66;border-radius:8px}
+*{box-sizing:border-box}
+body{margin:0;background:#04101a;color:#fff;font:16px/1.4 system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:16px 12px 32px}
+h1{font-size:22px;margin:0}
+h2{font-size:18px;margin:24px 0 8px}
+h3{font-size:16px;margin:16px 0 4px;color:#7ed8ff}
+.score{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:14px;background:#04101a;border-bottom:1px solid #4cc9ff44}
+output{font-size:56px;font-weight:800;color:#7ed8ff;min-width:2ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:12px 0}
+input,select,textarea,button{font:inherit;color:#fff;background:#081a28;border:1px solid #4cc9ff66;border-radius:8px;padding:8px}
+button{cursor:pointer}
+.bar input[type=number]{width:90px}
+#pitch{position:relative;height:720px;border:2px solid #ffffff55;border-radius:12px;background:repeating-linear-gradient(#11663a 0 64px,#0e5a33 64px 128px)}
+#pitch .card{position:absolute;width:19%;max-width:92px;transform:translate(-50%,-50%)}
+#bench{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}
+.card{background:#06121df2;border:1px solid #4cc9ff66;border-radius:10px;padding:4px;text-align:center}
+.card b{display:block;font-size:12px}
+.card input,.card select{width:100%;padding:2px 0;border:0;text-align:center}
+.card input{font-size:20px;font-weight:700}
+.card select{font-size:12px}
+.card.wrong{border-color:#ff6b7a}
+#plan p{margin:2px 0}
+details{margin-top:24px}
+textarea{width:100%;margin:8px 0}
 a{color:#7ed8ff}
 aside{margin:24px 0;padding:14px;border-left:4px solid #7ed8ff;background:#081a28}
 footer{font-size:14px;color:#b7c9d6}
